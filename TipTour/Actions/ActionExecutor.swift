@@ -603,7 +603,8 @@ final class CuaActionDriver: TipTourActionDriver {
 
     func openURL(_ rawURLString: String, preferredApplicationName: String? = nil) async throws {
         let url = normalizedURL(from: rawURLString)
-        if let preferredApplicationName, !preferredApplicationName.isEmpty {
+        if let preferredApplicationName, !preferredApplicationName.isEmpty,
+           Self.canApplication(named: preferredApplicationName, open: url) {
             let launchedApplication = try await RustCuaDriver.launch(
                 name: preferredApplicationName,
                 urls: [url],
@@ -834,6 +835,17 @@ final class CuaActionDriver: TipTourActionDriver {
         }
 
         return URL(string: "https://\(trimmedURLString)") ?? URL(fileURLWithPath: trimmedURLString)
+    }
+
+    /// The voice model names the app in front, which is often not a browser. Sending a web page
+    /// to such an app shows nothing, so only use it when macOS lists it as able to open the URL.
+    /// Partial names match because models say "Chrome" for "Google Chrome".
+    private static func canApplication(named applicationName: String, open url: URL) -> Bool {
+        NSWorkspace.shared.urlsForApplications(toOpen: url).contains { applicationURL in
+            let candidateName = applicationURL.deletingPathExtension().lastPathComponent
+            return candidateName.localizedCaseInsensitiveContains(applicationName)
+                || Bundle(url: applicationURL)?.bundleIdentifier?.caseInsensitiveCompare(applicationName) == .orderedSame
+        }
     }
 
     private func launchDefaultApplication(for url: URL) async throws -> NSRunningApplication {
