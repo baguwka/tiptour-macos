@@ -2299,6 +2299,7 @@ final class CompanionManager: ObservableObject {
     var canSubmitRecording: Bool { recording != nil && voiceState == .listening }
 
     func toggleVoice() {
+        print("[Voice] \(Date().ISO8601Format()) shortcut — state: \(voiceState), provider: \(voiceProvider.rawValue), active app: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")")
         if canSubmitRecording, let recording, let speechModel, let voiceSessionID {
             recordingMeter?.cancel()
             currentAudioPowerLevel = 0
@@ -2310,6 +2311,7 @@ final class CompanionManager: ObservableObject {
                     guard self.voiceSessionID == voiceSessionID else { return }
                     self.recording = nil
                     lastTranscript = transcript
+                    print("[Voice] heard: \"\(transcript)\"")
                     if voiceProvider.selectsControls {
                         try await selectSpokenControl(transcript: transcript, sessionID: voiceSessionID)
                         return
@@ -2425,6 +2427,7 @@ final class CompanionManager: ObservableObject {
             decision = try await CodexDecision.choose(choices)
         }
         try Task.checkCancellation()
+        print("[Voice] \(voiceProvider.rawValue) chose \(decision.action.rawValue) on \(choices.options[decision.target] ?? decision.target) from \(choices.targetIDs.count) controls in \(app.localizedName ?? "unknown app")")
         let targetID = try choices.targetID(for: decision)
         guard voiceSessionID == sessionID, !app.isTerminated, app.isActive,
               let target = targets.first(where: { $0.id == targetID }) else {
@@ -2439,6 +2442,7 @@ final class CompanionManager: ObservableObject {
             execute: execute, allowScreenshotPlanning: false, validateStateChange: true,
             traceID: TipTourActionTrace.makeID(source: voiceProvider.rawValue)
         ), voiceTarget: (app.processIdentifier, target))
+        print("[Voice] action finished — executed: \(execute), ok: \(result.ok), message: \(result.message ?? "none")")
         try Task.checkCancellation()
         guard voiceSessionID == sessionID else { return }
         guard result.ok else { throw VoiceFailure(result.message ?? "The control changed. Try again.") }
@@ -2481,6 +2485,7 @@ final class CompanionManager: ObservableObject {
     }
 
     private func showVoiceError(_ error: Error) {
+        print("[Voice] stopped: \(error.localizedDescription)")
         endVoiceSession(cancelWorkflow: true)
         voiceError = error.localizedDescription
         voicePanel.show(companionManager: self)

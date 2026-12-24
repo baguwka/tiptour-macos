@@ -35,6 +35,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var sparkleUpdaterController: SPUStandardUpdaterController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        saveConsoleOutputToLogFileIfDiscarded()
         print("🎯 TipTour: Starting...")
         print("🎯 TipTour: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
 
@@ -62,6 +63,32 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // INFOPLIST_KEY_* settings in the project's build settings).
         // Until then this is a no-op so debug builds don't error.
         startSparkleUpdater()
+    }
+
+    /// macOS sends console output to /dev/null when the app is opened from Finder. Save it to
+    /// ~/Library/Logs/TipTour Dev instead, and keep the previous run in case the app crashed.
+    /// The log includes spoken commands. It never includes API keys.
+    private func saveConsoleOutputToLogFileIfDiscarded() {
+        var standardOutputStatus = stat()
+        var nullDeviceStatus = stat()
+        guard fstat(STDOUT_FILENO, &standardOutputStatus) == 0,
+              stat("/dev/null", &nullDeviceStatus) == 0,
+              standardOutputStatus.st_rdev == nullDeviceStatus.st_rdev,
+              (standardOutputStatus.st_mode & S_IFMT) == S_IFCHR else { return }
+
+        let logDirectory = URL.libraryDirectory.appending(path: "Logs/TipTour Dev")
+        let currentLog = logDirectory.appending(path: "tiptour.log")
+        let previousLog = logDirectory.appending(path: "tiptour-previous.log")
+        let fileManager = FileManager.default
+        try? fileManager.createDirectory(at: logDirectory, withIntermediateDirectories: true)
+        try? fileManager.removeItem(at: previousLog)
+        try? fileManager.moveItem(at: currentLog, to: previousLog)
+        guard fileManager.createFile(atPath: currentLog.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { return }
+        freopen(currentLog.path, "a", stdout)
+        freopen(currentLog.path, "a", stderr)
+        // Write each line at once so nothing is lost if the app aborts.
+        setvbuf(stdout, nil, _IOLBF, 0)
+        setvbuf(stderr, nil, _IONBF, 0)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
