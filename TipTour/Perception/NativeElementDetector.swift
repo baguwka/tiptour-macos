@@ -71,7 +71,12 @@ class NativeElementDetector {
         }
 
         do {
-            let mlModel = try MLModel(contentsOf: modelURL)
+            // Keep this model off the GPU. On M5 (macOS 26.5), MPSGraph fails to compile it
+            // and aborts the whole process, which Swift error handling cannot catch.
+            // Core ML falls back to the CPU on Macs without a Neural Engine.
+            let modelConfiguration = MLModelConfiguration()
+            modelConfiguration.computeUnits = .cpuAndNeuralEngine
+            let mlModel = try MLModel(contentsOf: modelURL, configuration: modelConfiguration)
             yoloModel = try VNCoreMLModel(for: mlModel)
             print("[NativeDetector] YOLO model loaded successfully")
         } catch {
