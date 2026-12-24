@@ -3,7 +3,7 @@ name: Dev DMG
 on:
   push:
     branches: [ci/dev-dmg]
-    paths: ['TipTour/**', 'RustDriver/**', 'tiptour-macos.xcodeproj/**']
+    paths: ['.github/workflows/dev-dmg.yml', 'TipTour/**', 'RustDriver/**', 'tiptour-macos.xcodeproj/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,10 +22,11 @@ jobs:
             -e 's/INFOPLIST_KEY_CFBundleDisplayName = TipTour;/INFOPLIST_KEY_CFBundleDisplayName = "TipTour Dev";/' \
             -e 's/INFOPLIST_KEY_CFBundleName = TipTour;/INFOPLIST_KEY_CFBundleName = "TipTour Dev";/' \
             tiptour-macos.xcodeproj/project.pbxproj
+      # Swift 6.3.3 (Xcode 26.6) crashes while optimizing the app, so optimization is off.
       - name: Release build
         run: >
           xcodebuild -project tiptour-macos.xcodeproj -scheme tiptour-macos -configuration Release
-          -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+          -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-Onone build
       - name: Sign ad hoc and pack
         run: |
           mkdir staging

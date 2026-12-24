@@ -1,0 +1,29 @@
+# Fork-only workflow: measures how often the offline audio test fails on each branch.
+name: Flaky voice test
+on:
+  push:
+    branches: [ci/dev-dmg]
+    paths: ['.github/workflows/flaky-voice-test.yml']
+permissions:
+  contents: read
+jobs:
+  repeat:
+    name: 60 runs (${{ matrix.ref }})
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, fix/yolo-m5-gpu-crash]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Build once, run the suite 60 times
+        run: |
+          # Same script, with its single test run replaced by a loop.
+          sed 's#^swift test .*#swift build --build-tests --package-path "$test_dir"; for run in $(seq 60); do swift test --skip-build --package-path "$test_dir" 2>\&1 | grep -E "✘ Test [a-z]|Test run with" || true; done#' scripts/test-voice.sh > scripts/repeat.sh
+          bash scripts/repeat.sh > results.txt 2>&1
+          echo "suite passed: $(grep -c '✔ Test run with' results.txt)"
+          echo "suite failed: $(grep -c '✘ Test run with' results.txt)"
+          grep -oE '✘ Test [A-Za-z]+\(\) failed' results.txt | sort | uniq -c
