@@ -1,26 +1,13 @@
-# Fork-only workflow: runs the checks and packs an ad-hoc signed test DMG.
+# Fork-only workflow: packs an ad-hoc signed test DMG.
 name: Dev DMG
 on:
   push:
     branches: [ci/dev-dmg]
+    paths: ['TipTour/**', 'RustDriver/**', 'tiptour-macos.xcodeproj/**']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  checks:
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Rust
-        run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
-      - name: Voice tests
-        run: scripts/test-voice.sh
-      - name: Debug build
-        run: >
-          xcodebuild -project tiptour-macos.xcodeproj -scheme tiptour-macos -configuration Debug
-          -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
-      - name: Rust tests
-        run: cargo test --locked --manifest-path RustDriver/Cargo.toml
   dmg:
     runs-on: macos-26
     timeout-minutes: 60

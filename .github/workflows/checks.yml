@@ -1,0 +1,43 @@
+# Fork-only workflow: jobs are separate so one failure does not hide the others.
+name: Checks
+on:
+  push:
+    branches: [ci/dev-dmg]
+permissions:
+  contents: read
+jobs:
+  voice:
+    name: voice tests (${{ matrix.ref }})
+    runs-on: macos-26
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # main is the untouched upstream code, for comparison.
+        ref: [main, fix/yolo-m5-gpu-crash]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Voice tests, three times
+        run: |
+          failures=0
+          for attempt in 1 2 3; do
+            scripts/test-voice.sh > "log-$attempt.txt" 2>&1 || failures=$((failures + 1))
+            grep -E "✘|Test run with" "log-$attempt.txt" || tail -20 "log-$attempt.txt"
+          done
+          echo "$failures of 3 runs failed"
+          test "$failures" -eq 0
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
+      - name: Debug build
+        run: >
+          xcodebuild -project tiptour-macos.xcodeproj -scheme tiptour-macos -configuration Debug
+          -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Rust tests
+        run: cargo test --locked --manifest-path RustDriver/Cargo.toml
