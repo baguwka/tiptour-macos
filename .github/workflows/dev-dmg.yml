@@ -1,0 +1,56 @@
+# Fork-only workflow: runs the checks and packs an ad-hoc signed test DMG.
+name: Dev DMG
+on:
+  push:
+    branches: [ci/dev-dmg]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
+      - name: Voice tests
+        run: scripts/test-voice.sh
+      - name: Debug build
+        run: >
+          xcodebuild -project tiptour-macos.xcodeproj -scheme tiptour-macos -configuration Debug
+          -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Rust tests
+        run: cargo test --locked --manifest-path RustDriver/Cargo.toml
+  dmg:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install 1.97.1 --profile minimal && rustup default 1.97.1
+      - name: Use a separate app identity
+        run: |
+          sed -i '' \
+            -e 's/PRODUCT_BUNDLE_IDENTIFIER = com.milindsoni.tiptour;/PRODUCT_BUNDLE_IDENTIFIER = com.baguwka.tiptour.dev;/' \
+            -e 's/INFOPLIST_KEY_CFBundleDisplayName = TipTour;/INFOPLIST_KEY_CFBundleDisplayName = "TipTour Dev";/' \
+            -e 's/INFOPLIST_KEY_CFBundleName = TipTour;/INFOPLIST_KEY_CFBundleName = "TipTour Dev";/' \
+            tiptour-macos.xcodeproj/project.pbxproj
+      - name: Release build
+        run: >
+          xcodebuild -project tiptour-macos.xcodeproj -scheme tiptour-macos -configuration Release
+          -derivedDataPath DerivedData ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Sign ad hoc and pack
+        run: |
+          mkdir staging
+          ditto DerivedData/Build/Products/Release/TipTour.app "staging/TipTour Dev.app"
+          # No hardened runtime: its library validation rejects ad-hoc signed Sparkle.
+          codesign --force --deep --sign - "staging/TipTour Dev.app"
+          codesign --force --sign - --entitlements TipTour/TipTour.entitlements "staging/TipTour Dev.app"
+          codesign --verify --deep --strict "staging/TipTour Dev.app"
+          ln -s /Applications staging/Applications
+          hdiutil create -volname "TipTour Dev" -srcfolder staging -format UDZO TipTour-Dev.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TipTour-Dev
+          path: TipTour-Dev.dmg
+          if-no-files-found: error
